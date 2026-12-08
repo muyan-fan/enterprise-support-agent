@@ -2,6 +2,9 @@
 fastapi==0.138.0
 uvicorn==0.52.4
 
+# 外部 HTTP API 调用
+httpx==0.28.1
+
 # 数据校验与数据库
 pydantic==2.13.5
 SQLAlchemy==2.1.4
@@ -15,9 +18,8 @@ python-jose[cryptography]==3.5.0
 # 数据库迁移
 alembic==1.20.0
 
-# Redis 缓存
+# Redis
 redis==8.1.0
 
 # 自动化测试
 pytest==9.1.1
-httpx==0.28.1
