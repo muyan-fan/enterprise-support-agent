@@ -1,5 +1,7 @@
 
-from sqlalchemy import ForeignKey, String, Text
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -27,6 +29,13 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
+    )
+    # 用户角色：user、agent、admin
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="user",
+        server_default=text("'user'"),
     )
 
 
@@ -72,3 +81,12 @@ class Ticket(Base):
         nullable=True,
         index=True,
     )
+
+class TicketCreationRecord(Base):
+    """Durable idempotency result committed with the associated ticket."""
+    __tablename__ = "ticket_creation_records"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    response_body: Mapped[dict] = mapped_column(JSON, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

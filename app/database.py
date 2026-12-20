@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 # 加载项目根目录下的 .env 文件
@@ -14,21 +14,58 @@ DB_USER = os.getenv("DB_USER")
 DB_PASSWORD = os.getenv("DB_PASSWORD")
 DB_NAME = os.getenv("DB_NAME")
 
-# 检查必要配置是否存在，避免连接时才发现配置缺失
-if not all([DB_USER, DB_PASSWORD, DB_NAME]):
-    raise RuntimeError("数据库配置缺失，请检查项目根目录下的 .env 文件")
+# Docker uses DATABASE_URL; local development uses individual variables.
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    if not all([DB_USER, DB_PASSWORD, DB_NAME]):
+        raise RuntimeError("Database configuration missing")
+    DATABASE_URL = URL.create(
+        "mysql+pymysql", username=DB_USER, password=DB_PASSWORD,
+        host=DB_HOST, port=int(DB_PORT), database=DB_NAME,
+        query={"charset": "utf8mb4"},
+    ).render_as_string(hide_password=False)
 
-# 拼接 SQLAlchemy 使用的 MySQL 连接地址
-DATABASE_URL = (
-    f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}"
-    f"@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
-)
-
-# 创建数据库引擎，负责管理数据库连接
 engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True,  # 使用连接前检查连接是否有效
-    echo=True,           # 开发阶段打印 SQL，方便学习
+
+    # 连接池中维持的常规连接数量
+    pool_size=int(
+        os.getenv("DB_POOL_SIZE", "5")
+    ),
+
+    # 允许临时增加的连接数量
+    max_overflow=int(
+        os.getenv("DB_MAX_OVERFLOW", "5")
+    ),
+
+    # 等待连接池分配连接的最长时间
+    pool_timeout=int(
+        os.getenv("DB_POOL_TIMEOUT", "15")
+    ),
+
+    # 连接使用超过指定秒数后，在下次取出时回收
+    pool_recycle=int(
+        os.getenv("DB_POOL_RECYCLE", "1800")
+    ),
+
+    # 取出连接前检查连接是否有效
+    pool_pre_ping=True,
+
+    # 优先复用最近使用的连接
+    pool_use_lifo=True,
+
+    # PyMySQL 驱动连接超时配置
+    connect_args={
+        "connect_timeout": int(
+            os.getenv("DB_CONNECT_TIMEOUT", "5")
+        ),
+        "read_timeout": int(
+            os.getenv("DB_READ_TIMEOUT", "30")
+        ),
+        "write_timeout": int(
+            os.getenv("DB_WRITE_TIMEOUT", "15")
+        ),
+    },
 )
 
 # 创建数据库会话工厂

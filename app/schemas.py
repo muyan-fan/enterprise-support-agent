@@ -1,7 +1,8 @@
+
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
-
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+UserRole = Literal["user", "agent", "admin"]
 
 class TicketCreate(BaseModel):
     """创建工单时接收的请求数据。"""
@@ -25,6 +26,13 @@ class TicketUpdate(BaseModel):
         max_length=2000,
     )
     priority: Literal["low", "medium", "high"] | None = None
+
+    @field_validator("title", "description", "priority")
+    @classmethod
+    def reject_explicit_null(cls, value):
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
 
 
 class TicketOut(BaseModel):
@@ -58,6 +66,11 @@ class UserOut(BaseModel):
 
     id: int
     username: str
+    role: UserRole
+class UserRoleUpdate(BaseModel):
+    """管理员修改用户角色时使用。"""
+
+    role: UserRole
 
 class UserLogin(BaseModel):
     username: str = Field(min_length=3, max_length=50)
@@ -67,3 +80,20 @@ class UserLogin(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+class TicketListResponse(BaseModel):
+    """分页查询工单的响应。"""
+
+    items: list[TicketOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class FileUploadOut(BaseModel):
+    """文件上传成功后返回的信息。"""
+
+    file_id: str
+    filename: str
+    content_type: str
+    size_bytes: int

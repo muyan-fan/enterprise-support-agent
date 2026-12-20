@@ -1,8 +1,209 @@
-
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: support-agent-redis
-    ports:
-      - "6379:6379"
+
+  # =====================================
+  # MySQL 数据库
+  # =====================================
+
+  mysql:
+
+    image: mysql:8.4
+
     restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+
+  # =====================================
+  # Redis
+  # =====================================
+
+  redis:
+
+    image: redis:7-alpine
+
+    restart: unless-stopped
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+
+  # =====================================
+  # 数据库迁移
+  # =====================================
+
+  migrate:
+
+    build: .
+
+    env_file:
+      - .env
+      - .env.docker.app
+
+    environment: &app_environment
+      DATABASE_URL: ""
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      DB_NAME: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+      REDIS_URL: redis://redis:6379/0
+
+    command:
+      - alembic
+      - upgrade
+      - head
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+    restart: "no"
+
+
+  # =====================================
+  # FastAPI
+  # =====================================
+
+  api:
+
+    build: .
+
+    restart: unless-stopped
+
+    env_file:
+      - .env
+      - .env.docker.app
+
+    environment: *app_environment
+
+    command:
+      - python
+      - -m
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - uploads_data:/app/uploads
+
+    depends_on:
+
+      redis:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+
+  # =====================================
+  # Celery Worker
+  # =====================================
+
+  worker:
+
+    build: .
+
+    restart: unless-stopped
+
+    init: true
+
+    env_file:
+      - .env
+      - .env.docker.app
+
+    environment: *app_environment
+
+    command:
+      - celery
+      - -A
+      - app.celery_app:celery
+      - worker
+      - --loglevel=INFO
+      - --concurrency=2
+
+    volumes:
+      - uploads_data:/app/uploads
+
+    depends_on:
+
+      redis:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    stop_grace_period: 60s
+
+
+# =====================================
+# 数据持久化
+# =====================================
+
+volumes:
+
+  mysql_data:
+
+  redis_data:
+
+  uploads_data:

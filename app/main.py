@@ -4,32 +4,26 @@ import logging
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-
+from app.routers import stream
 from app.database import get_db
-from app.routers import external, tickets, users
+from app.routers import (
+    background_tasks,
+    external,
+    files,
+    tickets,
+    users,
+)
 from contextlib import asynccontextmanager
+from app.http_client import create_http_client
 
-import httpx
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 创建 HTTPX 异步客户端
-    async with httpx.AsyncClient(
-        base_url="https://jsonplaceholder.typicode.com",
-        timeout=httpx.Timeout(10.0, connect=3.0),
-        limits=httpx.Limits(
-            max_connections=100,
-            max_keepalive_connections=20,
-        ),
-    ) as client:
-
-        # 将客户端保存到 FastAPI 应用状态中
+    async with create_http_client() as client:
         app.state.http_client = client
-
-        # 应用开始正常运行
         yield
 
-    # 离开 async with 后，客户端自动关闭
+
 app = FastAPI(
     title="Enterprise Support Agent",
     description="企业智能客服与工单管理系统",
@@ -80,3 +74,6 @@ def database_health_check(db=Depends(get_db)):
 app.include_router(tickets.router)
 app.include_router(users.router)
 app.include_router(external.router)
+app.include_router(files.router)
+app.include_router(background_tasks.router)
+app.include_router(stream.router)

@@ -25,3 +25,16 @@ htmlcov/
 # 系统文件
 .DS_Store
 Thumbs.db
+# 用户上传的文件
+uploads/
+
+# 文件上传过程中产生的临时文件
+*.part
+
+.env.docker
+.env.docker.app
+# Local run configurations and scratch requests
+.run/
+*.log
+ticket_request.json
+test_main.http
